@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pocket Engineer: Final Cut</title>
+    <style>
+        body { 
+            background: #121212; margin: 0; font-family: "Microsoft JhengHei", sans-serif; 
+            overflow: hidden; touch-action: none; display: flex; flex-direction: column;
+            align-items: center; height: 100vh;
+        }
+        #game-container {
+            position: relative; width: 100%; max-width: 800px; aspect-ratio: 4/3;
+            background: #000; box-shadow: 0 0 20px rgba(0,0,0,0.5); margin-top: 10px;
+            overflow: hidden;
+        }
+        canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+        
+        /* GIF 特效層 */
+        .fx-overlay {
+            position: absolute; pointer-events: none; display: none; image-rendering: pixelated; z-index: 10;
+        }
+        #fx-aura {
+            width: 250px; height: 250px; 
+            left: 50%; top: 50%; transform: translate(-50%, -20%);
+            opacity: 0.7; z-index: 5; mix-blend-mode: screen;
+        }
+        #fx-lightning {
+            width: 100%; height: 100%; top: 0; left: 0; z-index: 20;
+            object-fit: cover; mix-blend-mode: screen;
+        }
+
+        #controls-area {
+            width: 100%; max-width: 800px; flex: 1; background: #222; position: relative;
+            display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; box-sizing: border-box;
+        }
+        .dpad { position: relative; width: 150px; height: 150px; }
+        .dpad-btn { position: absolute; background: #444; border-radius: 5px; cursor: pointer; box-shadow: 0 4px #111; }
+        .dpad-btn:active { transform: scale(0.95); background: #666; }
+        .d-up { top: 0; left: 50px; width: 50px; height: 50px; border-radius: 10px 10px 0 0; }
+        .d-down { bottom: 0; left: 50px; width: 50px; height: 50px; border-radius: 0 0 10px 10px; }
+        .d-left { top: 50px; left: 0; width: 50px; height: 50px; border-radius: 10px 0 0 10px; }
+        .d-right { top: 50px; right: 0; width: 50px; height: 50px; border-radius: 0 10px 10px 0; }
+        .d-center { top: 50px; left: 50px; width: 50px; height: 50px; background: #333; pointer-events: none;}
+        .action-btns { position: relative; width: 180px; height: 150px; }
+        .btn {
+            position: absolute; width: 70px; height: 70px; border-radius: 50%; color: white;
+            font-weight: bold; font-size: 24px; display: flex; justify-content: center;
+            align-items: center; user-select: none; box-shadow: 0 5px rgba(0,0,0,0.5); cursor: pointer;
+        }
+        .btn:active { transform: translateY(4px); box-shadow: 0 1px rgba(0,0,0,0.5); }
+        .btn-a { bottom: 20px; right: 10px; background: #e74c3c; }
+        .btn-b { bottom: 0px; right: 90px; background: #f1c40f; }
+        #loading {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; color: #fff; display: flex; justify-content: center; align-items: center;
+            z-index: 100; font-size: 24px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="loading">載入資源中...</div>
+        <canvas id="g"></canvas>
+        <img id="fx-aura" class="fx-overlay" src="">
+        <img id="fx-lightning" class="fx-overlay" src="">
+    </div>
+    <div id="controls-area">
+        <div class="dpad">
+            <div class="dpad-btn d-up" id="u"></div>
+            <div class="dpad-btn d-left" id="l"></div>
+            <div class="dpad-btn d-center"></div>
+            <div class="dpad-btn d-right" id="r"></div>
+            <div class="dpad-btn d-down" id="d"></div>
+        </div>
+        <div class="action-btns">
+            <div class="btn btn-b" id="b">B</div>
+            <div class="btn btn-a" id="a">A</div>
+        </div>
+    </div>
+
+<script>
+    const cvs = document.getElementById('g');
+    const ctx = cvs.getContext('2d');
+    const CW = 800; const CH = 600;
+    cvs.width = CW; cvs.height = CH;
+
+    const fxAura = document.getElementById('fx-aura');
+    const fxLightning = document.getElementById('fx-lightning');
+
+    const imgSrcs = {
+        titleBg: "https://i.postimg.cc/FH8xXQpz/Title-background.jpg",
+        titleLogo: "https://i.postimg.cc/vmKkKjxy/Title-logo.png",
+        gearHelmet: "https://i.postimg.cc/0yqbsZFv/safety-helmet.png",
+        gearShirt: "https://i.postimg.cc/L6PT9945/safety-shirt.png",
+        gearShoes: "https://i.postimg.cc/HxjwfHP8/safety-shoes.png",
+        gearAll: "https://i.postimg.cc/fbkh2z9S/I-want-all-2-(white).png",
+        objection: "https://i.postimg.cc/cC97JqRn/objection.png",
+        slam1: "https://i.postimg.cc/sXKH5NPh/law-1.png",
+        slam2: "https://i.postimg.cc/nLhmy09s/Law-2.png",
+        point: "https://i.postimg.cc/g2Tc0DBx/law-3.png",
+        oldMan: "https://i.postimg.cc/y8ZpJhVb/old-man.png",
+        mapGrass: "https://i.postimg.cc/zXHbZ1RQ/Grass-Sample.png",
+        obsTree1: "https://i.postimg.cc/8s81Vc7w/Tree-1.png",
+        obsTree2: "https://i.postimg.cc/RC2f0TKV/tree-4.png",
+        obsTree3: "https://i.postimg.cc/4xQhBkMY/tree-2.png",
+        obsRock1: "https://i.postimg.cc/SsvSDDqB/rock-1.png",
+        obsRock2: "https://i.postimg.cc/pTphW9dy/rock-2.png",
+        bubble: "https://i.postimg.cc/vmW2QC9X/bubble-speak.png",
+        charStand: "https://i.postimg.cc/sfNm4srH/stand-front.png",
+        wDown1: "https://i.postimg.cc/rpbCWjkB/down-1.png", wDown2: "https://i.postimg.cc/sxPpkRhy/down-2.png", sDown: "https://i.postimg.cc/76khpJM9/down-stand.png",
+        wUp1: "https://i.postimg.cc/BQgTN43Y/up-1.png", wUp2: "https://i.postimg.cc/FHHjB8sd/up-2.png", sUp: "https://i.postimg.cc/t48YNMsw/up-stand.png",
+        wLeft1: "https://i.postimg.cc/gjphqBTG/left-1.png", wLeft2: "https://i.postimg.cc/9XPZFCDj/left-2.png", sLeft: "https://i.postimg.cc/prVTdNSv/left-stand.png",
+        wRight1: "https://i.postimg.cc/TPWW8XzF/right-1.png", wRight2: "https://i.postimg.cc/j2RWJnDK/right-2.png", sRight: "https://i.postimg.cc/7PXhW6CL/right-stand.png",
+        bossMap: "https://i.postimg.cc/nLmCj8JX/monster-Q.png",
+        bossIdle1: "https://i.postimg.cc/sgmVHHHw/idel-1.png",
+        bossIdle2: "https://i.postimg.cc/3Rs70sNz/idel-2.png",
+        bossAtk: "https://i.postimg.cc/mZ9TWg6g/attack.png",
+        auraSrc: "https://i.postimg.cc/zvnGpzR4/Aq-Iwa-ezgif-com-gif-maker.gif",
+        lightningSrc: "https://i.postimg.cc/ZRBnk1fb/Ligtning-attack.gif"
+    };
+
+    const imgs = {};
+    let loadedCount = 0;
+    const totalCount = Object.keys(imgSrcs).length;
+    function loadImages(callback) {
+        for (let key in imgSrcs) {
+            if (key.endsWith('Src')) { loadedCount++; if (loadedCount >= totalCount) callback(); continue; }
+            imgs[key] = new Image();
+            imgs[key].onload = () => { loadedCount++; if (loadedCount >= totalCount) callback(); };
+            imgs[key].onerror = () => { loadedCount++; if (loadedCount >= totalCount) callback(); };
+            imgs[key].src = imgSrcs[key];
+        }
+    }
+
+    let state = 'TITLE', menuIdx = 0, timer = 0, subState = 0, bgScrollX = 0;
+    let input = { u:0, d:0, l:0, r:0, a:0, b:0, la:0, lb:0, lu:0, ld:0, ll:0, lr:0 }; // Added explicit last-states
+    let menuCooldown = 0; 
+    let player = { name: 'P&D', hp: 100, maxHp: 100, x: 50, y: CH - 100, w: 64, h: 64, dir: 0, isMoving: false, animFrame: 0, animTimer: 0 };
+    let bubble = { active: false, text: "", timer: 0, x: 0, y: 0 };
+    const safetySlogans = ["安全零隱患", "唔洗急，慢慢黎", "安全係冇得妥協嘅"];
+    let enemy = { name: '洪水橋墮天地獄獸', hp: 100, mapX: CW - 150, mapY: 80, animFrame: 0, animTimer: 0 };
+    let obstacles = [], bgPattern = null;
+    let msg = "", battleMenuIdx = 0, hitFlash = 0, shakeAmt = 0, currentEnemyLine = "";
+    const enemyDialogs = ["點解中電做野咁慢！", "我要揾你啊sir投訴！", "我聼日就要開到電！"];
+    let battleAnimStep = 0; 
+    let playerKnockback = 0;
+
+    function bind(id, k) {
+        const el = document.getElementById(id);
+        el.onmousedown = el.ontouchstart = (e) => { e.preventDefault(); input[k] = 1; };
+        el.onmouseup = el.ontouchend = (e) => { e.preventDefault(); input[k] = 0; };
+    }
+    bind('u','u'); bind('d','d'); bind('l','l'); bind('r','r'); bind('a','a'); bind('b','b');
+    window.onkeydown = (e) => { let k=e.key.toLowerCase(); if(k==='arrowup')input.u=1; if(k==='arrowdown')input.d=1; if(k==='arrowleft')input.l=1; if(k==='arrowright')input.r=1; if(k==='a'||k==='z')input.a=1; if(k==='b'||k==='x')input.b=1; };
+    window.onkeyup = (e) => { let k=e.key.toLowerCase(); if(k==='arrowup')input.u=0; if(k==='arrowdown')input.d=0; if(k==='arrowleft')input.l=0; if(k==='arrowright')input.r=0; if(k==='a'||k==='z')input.a=0; if(k==='b'||k==='x')input.b=0; };
+    
+    // 嚴格的按鍵觸發檢測 (Just Pressed)
+    function justPressed(k) { return input[k] && !input['l'+k]; }
+    function justA() { return justPressed('a'); }
+    function justB() { return justPressed('b'); }
+
+    // 通用選單導航邏輯 (含冷卻與防連點)
+    function handleMenuNav(gridWidth = 1, itemCount = 2) {
+        if (menuCooldown > 0) return;
+        let change = 0;
+        
+        // 使用 justPressed 確保按一下動一下，不會亂飛
+        if (justPressed('d')) change = gridWidth;
+        if (justPressed('u')) change = -gridWidth;
+        if (justPressed('r')) change = 1;
+        if (justPressed('l')) change = -1;
+
+        if (change !== 0) {
+            menuIdx = menuIdx + change;
+            // 循環邏輯
+            if (menuIdx < 0) menuIdx += itemCount; // 簡單修正負數
+            if (menuIdx >= itemCount) menuIdx %= itemCount;
+            // 為了防止負數取模問題，再次檢查
+            if (menuIdx < 0) menuIdx = itemCount - 1;
+            
+            menuCooldown = 10; // 設定冷卻
+        }
+    }
+    
+    // 戰鬥選單專用導航 (battleMenuIdx)
+    function handleBattleNav() {
+        if (menuCooldown > 0) return;
+        let change = 0;
+        if (justPressed('d')) change = 2; // 下：跳一行 (2x2 Grid)
+        if (justPressed('u')) change = -2;
+        if (justPressed('r')) change = 1;
+        if (justPressed('l')) change = -1;
+
+        if (change !== 0) {
+            battleMenuIdx += change;
+            if (battleMenuIdx < 0) battleMenuIdx += 4;
+            if (battleMenuIdx > 3) battleMenuIdx %= 4;
+            menuCooldown = 10;
+        }
+    }
+
+    function initMap() {
+        bgPattern = ctx.createPattern(imgs.mapGrass, 'repeat');
+        obstacles = [];
+        const obsTypes = [imgs.obsTree1, imgs.obsTree2, imgs.obsTree3, imgs.obsRock1, imgs.obsRock2];
+        // 減少障礙物數量：從 30 減到 12
+        for(let i=0; i<12; i++) {
+            let ox = Math.random() * (CW - 60), oy = Math.random() * (CH - 80);
+            if (Math.hypot(ox - 50, oy - (CH-100)) < 150 || Math.hypot(ox - enemy.mapX, oy - enemy.mapY) < 150) continue;
+            obstacles.push({ img: obsTypes[Math.floor(Math.random()*obsTypes.length)], x: ox, y: oy, w: 60, h: 80 });
+        }
+    }
+
+    function drawBox(txt, speaker = "", yPos = CH - 150) {
+        ctx.fillStyle = "#000"; ctx.fillRect(0, yPos + 10, CW, CH - yPos); 
+        ctx.fillStyle = "rgba(255, 255, 255, 0.95)"; ctx.fillRect(50, yPos, CW - 100, 120);
+        ctx.strokeStyle = "#4a69bd"; ctx.lineWidth = 6; ctx.strokeRect(50, yPos, CW - 100, 120);
+        ctx.fillStyle = "#000"; ctx.textAlign = "left"; 
+        if(speaker) {
+            ctx.font = "bold 24px sans-serif"; ctx.fillStyle = "#1e3799"; ctx.fillText(speaker + ":", 80, yPos + 40);
+            ctx.fillStyle = "#000"; ctx.font = "24px sans-serif"; ctx.fillText(txt, 80, yPos + 80);
+        } else { ctx.font = "24px sans-serif"; ctx.fillText(txt, 80, yPos + 60); }
+    }
+
+    function drawCenterText(txt, size, color, y) {
+        ctx.fillStyle = color; ctx.font = `bold ${size}px sans-serif`; ctx.textAlign = "center";
+        ctx.shadowColor = "black"; ctx.shadowBlur = 4; ctx.fillText(txt, CW/2, y); ctx.shadowBlur = 0;
+    }
+
+    // 增加了 maxHeight 參數以防止圖片過大
+    function drawKeepRatio(img, x, y, targetH, centered = false, maxHeight = 9999) {
+        if (!img.complete || img.naturalHeight === 0) return;
+        
+        let finalH = targetH;
+        if (finalH > maxHeight) finalH = maxHeight; // 限制最大高度
+
+        const ratio = img.naturalWidth / img.naturalHeight;
+        const targetW = finalH * ratio;
+        const dx = centered ? x - targetW / 2 : x;
+        const dy = centered ? y - finalH / 2 : y;
+        ctx.drawImage(img, dx, dy, targetW, finalH);
+        return {w: targetW, h: finalH};
+    }
+
+    function loop() {
+        ctx.save();
+        if(shakeAmt > 0) { ctx.translate((Math.random()-0.5)*shakeAmt, (Math.random()-0.5)*shakeAmt); shakeAmt *= 0.9; if(shakeAmt < 0.5) shakeAmt = 0; }
+        if(menuCooldown > 0) menuCooldown--;
+
+        if (state === 'TITLE') {
+            bgScrollX -= 2; if (bgScrollX <= -CW) bgScrollX = 0;
+            ctx.drawImage(imgs.titleBg, bgScrollX, 0, CW, CH); ctx.drawImage(imgs.titleBg, bgScrollX + CW, 0, CW, CH);
+            drawKeepRatio(imgs.titleLogo, CW/2, 200, 450, true); 
+            ctx.fillStyle = "#fff"; ctx.font = "28px sans-serif"; ctx.textAlign = "center"; ctx.shadowColor="black"; ctx.shadowBlur=4;
+            ctx.fillText(menuIdx == 0 ? "▶ 開始遊戲" : "  開始遊戲", CW/2, 420);
+            ctx.fillText(menuIdx == 1 ? "▶ 結束遊戲" : "  結束遊戲", CW/2, 470); ctx.shadowBlur=0;
+            
+            handleMenuNav(1, 2); // 垂直選單
+            if (justA()) { if(menuIdx == 0) state = 'CHAR_SELECT'; else window.close(); }
+        }
+        else if (state === 'CHAR_SELECT') {
+            ctx.fillStyle = "#1e3799"; ctx.fillRect(0,0,CW,CH); drawCenterText("選擇你的角色", 36, "#fff", 80);
+            const chars = ["P&D", "CB", "OB", "S&P"];
+            for(let i=0; i<4; i++) {
+                let x = 150 + i * 140, y = 300; ctx.globalAlpha = (menuIdx == i) ? 1 : 0.4;
+                if (i === 0) drawKeepRatio(imgs.charStand, x, y, 80, true); else ctx.fillRect(x-20, y-40, 40, 80);
+                ctx.fillStyle = "#fff"; ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center"; ctx.fillText(chars[i], x, y + 60);
+            }
+            ctx.globalAlpha = 1;
+            handleMenuNav(4, 4); // 水平選單
+            if (justA()) { player.name = chars[menuIdx]; state = 'INTRO_TALK'; }
+        }
+        else if (state === 'INTRO_TALK') {
+            ctx.fillStyle = "#000"; ctx.fillRect(0,0,CW,CH);
+            // 限制 Boss 高度為 350，避免突破天際
+            drawKeepRatio(imgs.oldMan, CW/2, CH/2 - 20, 350, true, 350); 
+            drawBox("歡迎加入中電，比你揀一樣禮物帶走，之後就去冒險啦！", "Supervisor");
+            if (justA()) { state = 'GEAR_SELECT'; menuIdx = 0; }
+        }
+        else if (state === 'GEAR_SELECT') {
+            ctx.fillStyle = "#000"; ctx.fillRect(0,0,CW,CH);
+            const gears = [
+                {name: "安全帽", img: imgs.gearHelmet, desc: "防禦上方攻擊，但會整亂髮型"}, {name: "反光衣", img: imgs.gearShirt, desc: "漆黑中嘅螢火蟲，彌敦道都認到你"},
+                {name: "安全鞋", img: imgs.gearShoes, desc: "防滑防水防貫穿，居家旅行必備"}, {name: "我全都要", img: imgs.gearAll, desc: "只有小朋友才做選擇..."}
+            ];
+            for(let i=0; i<4; i++) {
+                let x = 100 + i * 160; ctx.globalAlpha = (menuIdx == i) ? 1 : 0.4;
+                drawKeepRatio(gears[i].img, x+50, 200, 120, true);
+            }
+            ctx.globalAlpha = 1; drawBox(gears[menuIdx].desc, gears[menuIdx].name);
+            if(subState === 0) {
+                 handleMenuNav(4, 4);
+                 if (justA()) { if (menuIdx < 3) { subState = 1; timer = 0; } else { state = 'CUTSCENE'; subState = 0; timer = 0; } }
+            } else if (subState === 1) {
+                drawBox("感覺揀一個唔夠安全，都係全部揀嗮好d...", player.name); timer++;
+                if (timer > 60 || justA()) { state = 'CUTSCENE'; subState = 0; timer = 0; }
+            }
+        }
+        else if (state === 'CUTSCENE') {
+            // subState 0: Fade
+            // subState 1: Big Objection
+            // subState 2: Slam 1
+            // subState 3: Slam 2 (Text) -> Draw Objection small
+            // subState 4: Point (Text) -> Draw Objection small
+            
+            if (subState === 0) { ctx.fillStyle = "#000"; ctx.fillRect(0,0,CW,CH); timer++; if(timer>30){ subState=1; timer=0; shakeAmt=40; } } 
+            else if (subState === 1) { ctx.fillStyle = "#000"; ctx.fillRect(0,0,CW,CH); drawKeepRatio(imgs.objection, CW/2, CH/2, 250, true); timer++; if(timer>60){subState=2; timer=0;} }
+            else if (subState >= 2 && subState <= 4) {
+                ctx.fillStyle = "#fff"; ctx.fillRect(0,0,CW,CH); ctx.globalAlpha = 0.3; drawKeepRatio(imgs.objection, CW/2, 100, 150, true); ctx.globalAlpha = 1;
+                
+                // 限制角色動作圖片高度，避免突破畫面
+                let actionImg = (subState === 2) ? imgs.slam1 : (subState === 3 ? imgs.slam2 : imgs.point);
+                // 上移 y=-50, 高度限制 500
+                drawKeepRatio(actionImg, 0, -50, CH, false, CH - 100);
+
+                // 在 subState 3 & 4 繪製前方保留的 "異議"
+                if (subState >= 3) {
+                     // 繪製在左上方，不遮擋臉部
+                     drawKeepRatio(imgs.objection, 150, 100, 100, true);
+                }
+
+                if (subState === 2) { if(timer===1)shakeAmt=20; timer++; if(timer>40){subState=3; timer=0;} }
+                else if (subState === 3) { drawBox("安全係冇得妥協架！",player.name,CH-180); timer++; if(timer>80||justA()){subState=4; timer=0;} }
+                else if (subState === 4) { drawBox("我要嗮！",player.name,CH-180); timer++; if(timer>80||justA()){subState=5; timer=0;} }
+            }
+            else if (subState === 5) {
+                ctx.fillStyle = "#000"; ctx.fillRect(0,0,CW,CH);
+                // 限制 Boss 高度
+                drawKeepRatio(imgs.oldMan, CW/2, CH/2 - 20, 350, true, 350);
+                drawBox("講得好！果然係中電同事！", "Supervisor"); if (justA()) { state = 'WORLD'; initMap(); player.x = 50; player.y = CH - 80; }
+            }
+        }
+        else if (state === 'WORLD') {
+            if(bgPattern) { ctx.fillStyle = bgPattern; ctx.fillRect(0,0,CW,CH); } else { ctx.fillStyle = "#4caf50"; ctx.fillRect(0,0,CW,CH); }
+            player.isMoving = false; let speed = 4, nx = player.x, ny = player.y;
+            if (input.u) { ny -= speed; player.dir = 1; player.isMoving = true; } if (input.d) { ny += speed; player.dir = 0; player.isMoving = true; }
+            if (input.l) { nx -= speed; player.dir = 2; player.isMoving = true; } if (input.r) { nx += speed; player.dir = 3; player.isMoving = true; }
+            if (nx < 0) nx = 0; if (nx > CW - player.w) nx = CW - player.w; if (ny < 0) ny = 0; if (ny > CH - player.h) ny = CH - player.h;
+            let collided = false, pRect = {x: nx+15, y: ny+30, w: player.w-30, h: player.h-30};
+            for (let obs of obstacles) if (pRect.x < obs.x + obs.w && pRect.x + pRect.w > obs.x && pRect.y < obs.y + obs.h && pRect.y + pRect.h > obs.y) { collided = true; break; }
+            if (!collided) { player.x = nx; player.y = ny; }
+            
+            if (player.isMoving && !bubble.active && Math.random() < 0.01) {
+                bubble.active = true; bubble.text = safetySlogans[Math.floor(Math.random() * safetySlogans.length)]; bubble.timer = 60;
+            }
+            if (bubble.active) { bubble.timer--; bubble.x = player.x + 20; bubble.y = player.y - 50; if (bubble.timer <= 0) bubble.active = false; }
+
+            let renderList = [];
+            obstacles.forEach(o => renderList.push({type:'obs', obj:o, y: o.y + o.h}));
+            renderList.push({type:'player', y: player.y + player.h});
+            renderList.push({type:'enemy', y: enemy.mapY + 80});
+            renderList.sort((a,b) => a.y - b.y);
+            renderList.forEach(item => {
+                if(item.type === 'obs') drawKeepRatio(item.obj.img, item.obj.x, item.obj.y, item.obj.h);
+                else if (item.type === 'enemy') drawKeepRatio(imgs.bossMap, enemy.mapX, enemy.mapY, 128);
+                else if (item.type === 'player') {
+                    let pImg;
+                    if (!player.isMoving) {
+                        if(player.dir===0)pImg=imgs.sDown; else if(player.dir===1)pImg=imgs.sUp; else if(player.dir===2)pImg=imgs.sLeft; else pImg=imgs.sRight;
+                    } else {
+                        player.animTimer++; if(player.animTimer > 10) { player.animFrame = 1 - player.animFrame; player.animTimer = 0; }
+                        if(player.dir===0)pImg=player.animFrame?imgs.wDown2:imgs.wDown1; else if(player.dir===1)pImg=player.animFrame?imgs.wUp2:imgs.wUp1; else if(player.dir===2)pImg=player.animFrame?imgs.wLeft2:imgs.wLeft1; else pImg=player.animFrame?imgs.wRight2:imgs.wRight1;
+                    }
+                    drawKeepRatio(pImg, player.x, player.y, 64);
+                }
+            });
+            if (bubble.active) {
+                ctx.drawImage(imgs.bubble, bubble.x, bubble.y, 180, 70);
+                ctx.fillStyle = "#000"; ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center"; ctx.fillText(bubble.text, bubble.x + 90, bubble.y + 40);
+            }
+            if (Math.hypot(player.x - enemy.mapX, player.y - enemy.mapY) < 80) { state = 'BATTLE'; battleMenuIdx = 0; }
+        }
+        else if (state === 'BATTLE') {
+            drawBattleScene(); drawBox("你想點做？"); const btns = ["技能", "道具", "援軍", "逃跑"];
+            for(let i=0; i<4; i++) { ctx.fillStyle = (battleMenuIdx == i) ? "red" : "#000"; ctx.font = "bold 24px sans-serif"; ctx.textAlign="left"; ctx.fillText((battleMenuIdx==i?"> ":" ")+btns[i], 320+(i%2)*200, 360+Math.floor(i/2)*50); }
+            
+            // 使用專用的戰鬥選單導航
+            handleBattleNav();
+
+            if (justA()) { if(battleMenuIdx==0) { state='SKILL'; battleMenuIdx=0; } else if(battleMenuIdx==3) { msg="走唔甩呀！OT緊呀！"; state='MSG'; } else { msg="仲未有得用住..."; state='MSG'; } }
+        }
+        else if (state === 'SKILL') {
+            drawBattleScene(); drawBox("究竟要揀幾大伏特攻擊？"); const sks = ["十萬伏特", "萬一伏特", "二萬二伏特", "低壓攻擊"];
+            for(let i=0; i<4; i++) { ctx.fillStyle = (battleMenuIdx == i) ? "blue" : "#000"; ctx.font = "bold 22px sans-serif"; ctx.textAlign="left"; ctx.fillText((battleMenuIdx==i?"> ":" ")+sks[i], 280+(i%2)*220, 360+Math.floor(i/2)*50); }
+            
+            handleBattleNav();
+
+            if (justA()) {
+                if (battleMenuIdx==2) { // 22k
+                    state='ATTACK_ANIM'; timer=0; shakeAmt=0; battleAnimStep = 1; 
+                } else if (battleMenuIdx==0) { // 100k
+                    msg = "中電沒有此電壓！沒有效果！"; state='MSG'; 
+                } else {
+                    msg = "似乎沒有甚麽效果...."; state='MSG'; 
+                }
+            }
+            if (justB()) state='BATTLE';
+        }
+        else if (state === 'ATTACK_ANIM') {
+            timer++;
+            if (battleAnimStep === 1) { // Aura Phase
+                drawBattleScene(); 
+                fxAura.style.display = 'block'; fxAura.src = imgSrcs.auraSrc;
+                // 設定氣場在角色位置 (簡單定位於左下角戰鬥位)
+                fxAura.style.left = (150 + playerKnockback - 60) + "px"; // 粗略對齊 Canvas 座標
+                fxAura.style.top = (280 - 60) + "px"; 
+                
+                if (timer > 80) { battleAnimStep = 2; shakeAmt = 40; timer = 0; fxAura.style.display = 'none'; }
+            } else if (battleAnimStep === 2) { // Lightning Phase
+                ctx.fillStyle = "#000"; ctx.fillRect(0,0,CW,CH);
+                fxLightning.style.display = 'block'; fxLightning.src = imgSrcs.lightningSrc;
+                if (timer > 80) { 
+                    battleAnimStep = 0; enemy.hp = 0; msg = "暴擊！效果顯著！"; state = 'MSG'; 
+                    fxLightning.style.display = 'none';
+                }
+            }
+        }
+        else if (state === 'MSG') {
+            drawBattleScene(); drawBox(msg);
+            if(justA()) { if(enemy.hp <= 0) state = 'WIN'; else { currentEnemyLine = enemyDialogs[Math.floor(Math.random() * enemyDialogs.length)]; state = 'ENEMY_TURN'; } }
+        }
+        else if (state === 'ENEMY_TURN') {
+            drawBattleScene(); drawBox(currentEnemyLine, enemy.name);
+            if(justA()) { player.hp -= 25; hitFlash = 25; shakeAmt = 30; playerKnockback = -60; if(player.hp <= 0) player.hp = 0; state = 'TAKE_DMG'; }
+        }
+        else if (state === 'TAKE_DMG') {
+            drawBattleScene(); ctx.fillStyle = "red"; ctx.font = "bold 30px sans-serif"; ctx.textAlign = "center"; ctx.fillText("EMOTIONAL DAMAGE!", CW/2, CH/2);
+            hitFlash--; playerKnockback *= 0.8; 
+            if(hitFlash <= 0) { playerKnockback = 0; state = player.hp <= 0 ? 'GAMEOVER' : 'BATTLE'; }
+        }
+        else if (state === 'GAMEOVER') {
+            ctx.fillStyle = "#000"; ctx.fillRect(0,0,CW,CH); ctx.fillStyle = "red"; ctx.font = "bold 40px sans-serif"; ctx.textAlign = "center"; ctx.fillText("維修失敗！", CW/2, 250);
+            ctx.fillStyle = "#fff"; ctx.font = "24px sans-serif"; ctx.fillText("你被投訴到停職查辦。", CW/2, 320); ctx.font = "20px sans-serif"; ctx.fillText("> 按 A 重新開始", CW/2, 400);
+            if(justA()) state = 'TITLE';
+        }
+        else if (state === 'WIN') {
+            ctx.fillStyle="#f1c40f"; ctx.fillRect(0,0,CW,CH); ctx.fillStyle="#000"; ctx.textAlign="center"; ctx.font="bold 32px sans-serif";
+            ctx.fillText("你成功處理了北都的客戶要求", CW/2, 250); ctx.fillText("安安全全回家去", CW/2, 320);
+            ctx.font="20px sans-serif"; ctx.fillText("> 按 A 返回主畫面", CW/2, 450); if(justA()) location.reload();
+        }
+        
+        // 更新上一幀的按鍵狀態
+        input.la=input.a; input.lb=input.b; input.lu=input.u; input.ld=input.d; input.ll=input.l; input.lr=input.r; 
+        requestAnimationFrame(loop); ctx.restore();
+    }
+
+    function drawBattleScene() {
+        ctx.fillStyle = "#2c3e50"; ctx.fillRect(0,0,CW,CH); ctx.fillStyle = "#34495e"; ctx.fillRect(0, 250, CW, 200);
+        enemy.animTimer++; if(enemy.animTimer > 30) { enemy.animFrame = 1 - enemy.animFrame; enemy.animTimer = 0; }
+        
+        let eImg = (state === 'ENEMY_TURN' || state === 'TAKE_DMG') ? imgs.bossAtk : (enemy.animFrame ? imgs.bossIdle2 : imgs.bossIdle1);
+        drawKeepRatio(eImg, CW/2 + 100, 150, 250, true);
+        
+        drawKeepRatio(imgs.sUp, 150 + playerKnockback, 300, 120, true);
+
+        ctx.fillStyle="#fff"; ctx.textAlign="left"; ctx.font="bold 20px sans-serif";
+        ctx.fillText(enemy.name, 20, 40); ctx.fillStyle="#333"; ctx.fillRect(20, 50, 200, 15); ctx.fillStyle="#e74c3c"; ctx.fillRect(20, 50, 200*(enemy.hp/100), 15);
+        ctx.fillStyle="#fff"; ctx.fillText(player.name + " (Engineer)", CW-250, 300); ctx.fillStyle="#333"; ctx.fillRect(CW-250, 310, 200, 15);
+        ctx.fillStyle= player.hp > 30 ? "#2ecc71" : "#e74c3c"; ctx.fillRect(CW-250, 310, 200*(player.hp/100), 15); ctx.fillText("HP: " + player.hp + "/" + player.maxHp, CW-250, 350);
+    }
+
+    loadImages(() => { document.getElementById('loading').style.display = 'none'; loop(); });
+</script>
+</body>
+</html>
